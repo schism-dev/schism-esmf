@@ -464,6 +464,9 @@ subroutine InitializeAdvertise(comp, importState, exportState, clock, rc)
   call NUOPC_Advertise(importState, "eastward_northward_wave_radiation_stress", rc=localrc)
   call NUOPC_Advertise(importState, "northward_wave_radiation_stress", rc=localrc)
 
+  ! for coupling to NWM
+  call NUOPC_Advertise(importState, "inst_runoff_rate_rof", rc=localrc)
+
   !> The mesh information is usually not in CF standard and therefore needs
   !> to be added to the FieldDictionary before advertising
   allocate(itemNameList(4))
@@ -752,6 +755,11 @@ subroutine InitializeRealize(comp, importState, exportState, clock, rc)
 
   call SCHISM_StateFieldCreateRealize(comp, state=importState, &
     name="northward_wave_radiation_stress", field=field, rc=localrc)
+  _SCHISM_LOG_AND_FINALIZE_ON_ERROR_(rc)
+
+  !> Hydrological model parameters like NWM
+  call SCHISM_StateFieldCreateRealize(comp, state=importState, &
+    name="inst_runoff_rate_rof", field=field, rc=localrc)
   _SCHISM_LOG_AND_FINALIZE_ON_ERROR_(rc)
 
   !> The list of export states is declared in InitializeAdvertise
@@ -1267,7 +1275,7 @@ end subroutine SCHISM_Export
 subroutine SCHISM_Import(comp, importState, clock, rc)
 
   use schism_glbl     , only: RADFLAG, windx2, windy2, pr2, npa
-  use schism_glbl     , only: airt2,shum2,srad,hradd,fluxprc,prec_snow
+  use schism_glbl     , only: airt2,shum2,srad,hradd,fluxprc,prec_snow,roff
 #ifdef UFS_CICE
   use schism_glbl     , only: uvice,vvice,taux_ice,tauy_ice,vol_sno,vol_ice, &
                               aice,ifresh_flux,isalt_flux,iheat_flux, &
@@ -1386,6 +1394,11 @@ subroutine SCHISM_Import(comp, importState, clock, rc)
 
   !> Precipatation rate (frozen)
   call SCHISM_StateUpdate(importState, 'inst_fprec_rate', prec_snow, &
+    isPtr=isDataPtr, rc=localrc)
+  _SCHISM_LOG_AND_FINALIZE_ON_ERROR_(rc)
+
+  !> Volumetric flow rate, streamflow m3/s
+  call SCHISM_StateUpdate(importState, 'inst_runoff_rate_rof', roff, &
     isPtr=isDataPtr, rc=localrc)
   _SCHISM_LOG_AND_FINALIZE_ON_ERROR_(rc)
 

@@ -561,7 +561,7 @@ end subroutine SCHISM_FieldPtrUpdate
 #define ESMF_METHOD "SCHISM_StateUpdateF1"
 subroutine SCHISM_StateUpdateF1(state, name, farray, kwe, isPtr, onElement, rc)
 
-  use schism_glbl, only: ne, neg, nea, np
+  use schism_glbl, only: ne, neg, nea, np, npa
   use schism_glbl, only: i34, elnode
 
   type(ESMF_State), intent(inout)                   :: state
@@ -621,7 +621,21 @@ subroutine SCHISM_StateUpdateF1(state, name, farray, kwe, isPtr, onElement, rc)
        do ip = 1, isPtr%numOwnedNodes
           farray(isPtr%ownedNodeIds(ip)) = farrayPtr1(ip)
        end do
-    else
+    else if (size(farray) == nea) then
+       ! Destination is itself element-based: farrayPtr1 (queried above,
+       ! directly from `field`) is already on the element mesh when
+       ! meshloc=element, so no element->node regrid is needed at all --
+       ! copy one-to-one, mirroring the export branch's own element path
+       ! below. Ghost elements (ne+1:nea) are left untouched here, same as
+       ! the node path below only fills owned nodes.
+       ip = 0
+       do ie = 1, nea
+          if (ie <= ne) then
+             ip = ip + 1
+             farray(ip) = farrayPtr1(ip)
+          end if
+       end do
+    else if (size(farray) == npa) then
        ! transfer element -> node
        ! perform interpolation from element to node
        call ESMF_FieldRegrid(field, fieldNode, routehandle=routeHandleE2N, &
@@ -645,6 +659,13 @@ subroutine SCHISM_StateUpdateF1(state, name, farray, kwe, isPtr, onElement, rc)
           call ESMF_FieldWriteVTK(field, trim(name)//'_on_element', rc=localrc)
          _SCHISM_LOG_AND_FINALIZE_ON_ERROR_(rc_)
        end if
+    else
+       write(message, '(A,I0,A,I0,A,I0,A)') 'SCHISM_StateUpdateF1: '//trim(name)// &
+          ' has size ', size(farray), ', matching neither nea (', nea, ') nor npa (', npa, ')'
+       call ESMF_LogWrite(trim(message), ESMF_LOGMSG_ERROR)
+       localrc = ESMF_RC_ARG_BAD
+       if (present(rc)) rc = localrc
+       return
     end if
 
     write(message,'(A)') '--- SCHISM_StateUpdateF1 imported '//trim(name)
